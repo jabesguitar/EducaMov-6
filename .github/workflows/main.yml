@@ -4,11 +4,10 @@ name: Build EducaMov 6 Android APK
 on:
   workflow_dispatch:
   push:
-    branches:
-      - main
+    branches: [main]
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -16,8 +15,10 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Baixar código
+      - name: Baixar repositório
         uses: actions/checkout@v4
+        with:
+          persist-credentials: true
 
       - name: Configurar Node.js
         uses: actions/setup-node@v4
@@ -33,28 +34,47 @@ jobs:
       - name: Configurar Android SDK
         uses: android-actions/setup-android@v4
 
+      - name: Instalar Pillow
+        run: python3 -m pip install --user Pillow
+
+      - name: Aplicar correções de interface e áudio
+        run: python3 scripts/apply-final-layout-audio.py
+
       - name: Instalar dependências
         run: npm install --no-audit --no-fund
 
       - name: Verificar projeto
         run: npm run verify
 
-      - name: Compilar aplicativo
+      - name: Compilar interface
         run: npm run build
 
       - name: Preparar Android
         run: npx cap add android
 
-      - name: Sincronizar Android
+      - name: Gerar ícone oficial do aplicativo
+        run: python3 scripts/generate-android-icons.py
+
+      - name: Registrar correções no GitHub
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/main.ts src/style.css public/brand/*.png
+          if ! git diff --cached --quiet; then
+            git commit -m "fix: apply EducaMov 6 layout, audio and official launcher icon [skip ci]"
+            git push
+          fi
+
+      - name: Sincronizar Capacitor
         run: npx cap sync android
 
-      - name: Gerar APK
+      - name: Compilar APK Android
         working-directory: android
         run: ./gradlew assembleDebug --no-daemon
 
       - name: Disponibilizar APK
         uses: actions/upload-artifact@v4
         with:
-          name: EducaMov-6-Android-APK
+          name: EducaMov-6-APK-Corrigido
           path: android/app/build/outputs/apk/debug/app-debug.apk
           retention-days: 14
