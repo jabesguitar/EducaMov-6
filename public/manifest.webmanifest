@@ -1,0 +1,29 @@
+{
+  "name": "EducaMov 6 — Movimento e Aprendizagem",
+  "short_name": "EducaMov 6",
+  "description": "Caderno de estudos e jogos de Educação Física para o 6º ano.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#E9E0D0",
+  "theme_color": "#E9E0D0",
+  "icons": [
+    {
+      "src": "/brand/pwa-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/brand/pwa-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "/brand/pwa-icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

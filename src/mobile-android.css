@@ -1,0 +1,10 @@
+/* Ajustes compactos para Android: leitura confortável e navegação fixa. */
+@media(max-width:700px){
+html,body,#app{min-height:100%;width:100%;overflow-x:hidden}
+body{overscroll-behavior-y:contain}
+button{touch-action:manipulation}
+.content-area{padding-top:max(18px,env(safe-area-inset-top))}
+.mobile-nav{bottom:calc(7px + env(safe-area-inset-bottom))}
+.hero-panel{min-height:390px}
+.study-content{padding-bottom:12px}
+}

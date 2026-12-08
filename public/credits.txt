@@ -1,0 +1,6 @@
+# Créditos e fontes — EducaMov 6
+
+- Ícone, splash screen e imagem de launcher: arte criada especificamente para este projeto com ferramenta de geração de imagem, fornecida nesta conversa pelo usuário.
+- Conteúdo didático: resumo de Educação Física fornecido pelo usuário para a prova de recuperação do 6º ano. A organização e as perguntas foram elaboradas a partir desse material.
+- Ícones decorativos da interface: caracteres Unicode e CSS locais.
+- O app não depende de imagens externas para exibir o conteúdo dos capítulos. Os assets do launcher são locais e ficam disponíveis offline.
