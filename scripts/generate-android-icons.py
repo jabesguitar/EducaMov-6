@@ -2,8 +2,7 @@ from pathlib import Path
 from PIL import Image
 ROOT=Path(__file__).resolve().parents[1]
 source=ROOT/'design-assets/educamov-icon.png'
-if not source.exists():
-    raise SystemExit('ERRO: arquivo design-assets/educamov-icon.png não encontrado.')
+if not source.exists(): raise SystemExit('Fonte ausente: design-assets/educamov-icon.png')
 im=Image.open(source).convert('RGBA')
 bbox=im.getchannel('A').getbbox()
 if bbox: im=im.crop(bbox)
@@ -32,4 +31,4 @@ xml='<?xml version="1.0" encoding="utf-8"?>\n<adaptive-icon xmlns:android="http:
 (anydpi/'ic_launcher_round.xml').write_text(xml,encoding='utf-8')
 values=res/'values';values.mkdir(parents=True,exist_ok=True)
 (values/'educamov-icon-colors.xml').write_text('<?xml version="1.0" encoding="utf-8"?>\n<resources><color name="educamov_icon_background">#E9E0D0</color></resources>',encoding='utf-8')
-print('Ícones Android/PWA gerados com o emblema aprovado.')
+print('Ícones launcher e adaptive icon gerados.')
