@@ -1,4 +1,5 @@
 import { chapters, questions, trueFalseItems, memoryPairs, matchPairs, relationPairs, wordSearchWords } from './content';
+import { setAudioScene, playAnswerCue, playPairCue, unlockAudio } from './audio';
 import './style.css';
 import './mobile-android.css';
 
@@ -6,11 +7,12 @@ type Screen = 'home'|'study'|'chapter'|'review'|'games'|'difficulty'|'quiz'|'res
 type Level = 'easy'|'normal'|'hard';
 type Progress = { games:number; completed:number; correct:number; best:number; lastScore:number; byChapter:Record<string,number> };
 const root = document.querySelector<HTMLDivElement>('#app')!;
+window.addEventListener('pointerdown',()=>unlockAudio(),{once:true});
 const levelConfig:Record<Level,{label:string;time:number;lives:number;hint:number}> = {
   easy:{label:'Fácil',time:90,lives:3,hint:3}, normal:{label:'Normal',time:60,lives:3,hint:2}, hard:{label:'Difícil',time:35,lives:2,hint:1}
 };
 const icon = (name:string) => ({home:'⌂',book:'▤',game:'◈',chart:'▥',trophy:'✦',settings:'⚙',back:'←',arrow:'→',clock:'◷',heart:'♥',bulb:'✧',check:'✓',close:'×'} as Record<string,string>)[name]||'•';
-let screen:Screen='home', selectedChapter=0, selectedLevel:Level='normal', sourceScreen:Screen='home';
+let screen:Screen='home', selectedChapter=0, selectedSection=0, selectedLevel:Level='normal', sourceScreen:Screen='home';
 let quiz:{items:number[];index:number;score:number;lives:number;time:number;hintLeft:number;hintShown:boolean;answered:boolean;selected:number|null;timer:number|null;log:{q:number;ok:boolean}[]} | null=null;
 let tfIndex=0, tfScore=0, tfSelected:boolean|null=null;
 let memoryDeck:{id:number;label:string;pair:number;kind:number;matched:boolean;flipped:boolean}[]=[], memoryOpen:number[]=[];
@@ -46,17 +48,19 @@ function home(){return `
     </div>
   </div>
 </section>`;}
-function study(){return `${header('CADERNO DE ESTUDOS','Sua matéria, capítulo por capítulo','O conteúdo está organizado nos dois livros, como no resumo da recuperação.')}
-<div class="book-label">LIVRO 1</div><div class="chapter-grid">${chapters.slice(0,3).map((c,i)=>chapterCard(c,i)).join('')}</div>
-<div class="book-label">LIVRO 2</div><div class="chapter-grid">${chapters.slice(3).map((c,i)=>chapterCard(c,i+3)).join('')}</div>
-<div class="callout"><b>✦ Dica de estudo</b><p>Leia a explicação, observe as diferenças destacadas e depois responda à revisão rápida. Estudar um pouco de cada capítulo ajuda a lembrar melhor.</p></div>`;}
+function study(){return `${header('CADERNO DE ESTUDOS','Escolha um capítulo','Os seis capítulos estão organizados em dois livros. Selecione um módulo para abrir o conteúdo.')}
+<div class="study-book-label">LIVRO 1 · CAPÍTULOS 7 A 9</div><div class="chapter-grid study-overview-grid">${chapters.slice(0,3).map((c,i)=>chapterCard(c,i)).join('')}</div>
+<div class="study-book-label">LIVRO 2 · CAPÍTULOS 10 A 12</div><div class="chapter-grid study-overview-grid">${chapters.slice(3).map((c,i)=>chapterCard(c,i+3)).join('')}</div>
+<div class="study-footer-note">6 módulos · ${chapters.reduce((n,c)=>n+c.sections.length,0)} tópicos de estudo · navegação lateral por tópico</div>`;}
 function chapterCard(c:any,i:number){return `<button class="chapter-card" data-chapter="${i}"><div class="chapter-card-top"><span class="chapter-icon">${c.icon}</span><span>CAPÍTULO ${c.number}</span></div><h3>${esc(c.title)}</h3><p>${esc(c.intro)}</p><div class="chapter-card-foot"><span>${c.sections.length} tópicos</span><b>Estudar →</b></div></button>`;}
-function chapter(){const c=chapters[selectedChapter];return `${header(`CAPÍTULO ${c.number} · ${c.book.toUpperCase()}`,c.title,c.intro)}
-<div class="study-content"><div class="study-hero"><span class="study-emoji">${c.icon}</span><div><span class="eyebrow">IDEIA PRINCIPAL</span><p>${esc(c.intro)}</p></div></div>
-${c.sections.map((s:any,i:number)=>`<article class="study-block"><div class="block-number">${String(i+1).padStart(2,'0')}</div><div><h2>${esc(s[0])}</h2><ul>${s[1].map((p:string)=>`<li>${esc(p)}</li>`).join('')}</ul></div></article>`).join('')}
-${c.comparisons?.length?`<section class="compare-section"><span class="eyebrow">COMPARE E NÃO CONFUNDA</span><h2>Diferenças importantes</h2><div class="compare-grid">${c.comparisons.map((p:any)=>`<div class="compare-card"><b>${esc(p[0])}</b><p>${esc(p[1])}</p></div>`).join('')}</div></section>`:''}
-<div class="remember-card"><span>✦ O QUE PRECISA MEMORIZAR</span><p>${esc(c.remember)}</p></div>
-<div class="chapter-actions"><button class="btn btn-outline" data-action="chapter-prev" ${selectedChapter===0?'disabled':''}>← Anterior</button><button class="btn btn-green" data-action="chapter-quiz">Revisar este capítulo →</button><button class="btn btn-outline" data-action="chapter-next" ${selectedChapter===5?'disabled':''}>Próximo →</button></div></div>`;}
+function chapter(){const c=chapters[selectedChapter];const special=selectedSection>=c.sections.length;const title=special?(selectedSection===c.sections.length?'Comparações importantes':'O que memorizar'):c.sections[selectedSection]?.[0]||c.sections[0][0];
+const body=special?(selectedSection===c.sections.length?(c.comparisons?.length?`<div class="chapter-compare-list">${c.comparisons.map((p:any)=>`<article class="chapter-compare"><b>${esc(p[0])}</b><p>${esc(p[1])}</p></article>`).join('')}</div>`:'<p>Este capítulo não possui comparações adicionais no resumo.</p>'):`<div class="chapter-remember"><span>✦ O QUE PRECISA MEMORIZAR</span><p>${esc(c.remember)}</p></div>`):`<ul class="chapter-topic-list">${(c.sections[selectedSection]?.[1]||[]).map((p:string)=>`<li>${esc(p)}</li>`).join('')}</ul>`;
+return `${header(`CAPÍTULO ${c.number} · ${c.book.toUpperCase()}`,c.title,c.intro)}
+<div class="chapter-workspace"><aside class="chapter-module-nav"><div class="chapter-module-heading">MÓDULOS</div>${c.sections.map((item:any,i:number)=>`<button class="chapter-module-button ${selectedSection===i?'active':''}" data-section="${i}"><span>${String(i+1).padStart(2,'0')}</span><b>${esc(item[0])}</b></button>`).join('')}
+<button class="chapter-module-button ${selectedSection===c.sections.length?'active':''}" data-section="${c.sections.length}"><span>✦</span><b>Comparações</b></button><button class="chapter-module-button ${selectedSection===c.sections.length+1?'active':''}" data-section="${c.sections.length+1}"><span>✓</span><b>Memorizar</b></button></aside>
+<section class="chapter-reading-panel"><div class="chapter-reading-top"><span class="eyebrow">CAPÍTULO ${c.number} · MÓDULO</span><span class="chapter-topic-count">${Math.min(selectedSection+1,c.sections.length)} / ${c.sections.length}</span></div><h2>${esc(title)}</h2>${body}
+<div class="chapter-reading-controls"><button class="btn btn-outline" data-action="chapter-topic-prev" ${selectedSection===0?'disabled':''}>← Anterior</button><button class="btn btn-green" data-action="chapter-topic-next">${selectedSection>=c.sections.length+1?'Concluir':'Próximo tópico →'}</button></div></section></div>
+<div class="chapter-bottom-controls"><button class="btn btn-outline" data-action="chapter-prev" ${selectedChapter===0?'disabled':''}>← Capítulo anterior</button><button class="btn btn-green" data-action="chapter-quiz">Revisar capítulo →</button><button class="btn btn-outline" data-action="chapter-next" ${selectedChapter===5?'disabled':''}>Próximo capítulo →</button></div>`;}
 function review(){return `${header('REVISÃO GERAL','O que não pode esquecer','Revise as diferenças que costumam confundir e os nomes e datas mais importantes.')}
 <div class="review-grid">
 ${[
@@ -89,7 +93,7 @@ function quizScreen(){if(!quiz)return '';const q=currentQuestion()!;const pct=(q
 ${quiz.hintShown?`<div class="hint-box">Dica: ${esc(q.hint)}</div>`:''}
 ${quiz.answered?`<div class="explanation ${quiz.selected===q.answer?'good':'bad'}"><b>${quiz.selected===q.answer?'Muito bem!':'Vamos aprender com essa.'}</b><p>${esc(q.explanation)}</p><button class="btn btn-green" data-action="next-question">${quiz.index===quiz.items.length-1?'Ver resultado':'Próxima pergunta →'}</button></div>`:''}</div>
 <div class="quiz-tools"><button class="tool-button" data-action="hint" ${quiz.hintLeft<=0||quiz.answered?'disabled':''}>✧ Dica (${quiz.hintLeft})</button><button class="tool-button" data-action="skip" ${quiz.answered?'disabled':''}>Pular questão →</button></div></div>`;}
-function answer(choice:number){if(!quiz||quiz.answered)return;stopTimer();const q=currentQuestion()!;quiz.selected=choice;quiz.answered=true;const ok=choice===q.answer;quiz.log.push({q:q.id,ok});if(ok)quiz.score+=10;else quiz.lives--;render();if(quiz.lives<=0&&!ok){/* explanation remains visible; next button ends game */}}
+function answer(choice:number){if(!quiz||quiz.answered)return;stopTimer();const q=currentQuestion()!;quiz.selected=choice;quiz.answered=true;const ok=choice===q.answer;playAnswerCue(ok,'quiz');quiz.log.push({q:q.id,ok});if(ok)quiz.score+=10;else quiz.lives--;render();if(quiz.lives<=0&&!ok){/* explanation remains visible; next button ends game */}}
 function nextQuestion(){if(!quiz)return;if(quiz.index>=quiz.items.length-1||quiz.lives<=0){finishQuiz();return;}quiz.index++;quiz.time=levelConfig[selectedLevel].time;quiz.hintShown=false;quiz.answered=false;quiz.selected=null;render();startTimer();}
 function finishQuiz(){if(!quiz)return;stopTimer();const qz=quiz;const correct=qz.log.filter(x=>x.ok).length;progress.games++;progress.completed+=qz.log.length;progress.correct+=correct;progress.lastScore=correct;progress.best=Math.max(progress.best,correct);qz.log.forEach((r)=>{if(r.ok){const ch=String(questions.find(q=>q.id===r.q)?.chapter);progress.byChapter[ch]=(progress.byChapter[ch]||0)+1;}});saveProgress();screen='results';render();}
 function results(){const total=quiz?.log.length||0,ok=quiz?.log.filter(x=>x.ok).length||0;return `${header('RESULTADO DO TREINO','Você está evoluindo!','Veja como foi sua rodada e revise as respostas.')}
@@ -101,11 +105,11 @@ function nextTF(){if(tfSelected===trueFalseItems[tfIndex].answer)tfScore++;tfInd
 function startMemory(){memoryOpen=[];memoryDeck=[];memoryPairs.forEach((p,i)=>{memoryDeck.push({id:i*2,label:p[0],pair:i,kind:0,matched:false,flipped:false},{id:i*2+1,label:p[1],pair:i,kind:1,matched:false,flipped:false});});shuffle(memoryDeck);screen='memory';render();}
 function memoryScreen(){return `${header('JOGO 02 · MEMÓRIA','Encontre os pares','Toque em duas cartas para combinar o conceito e sua definição.')}
 <div class="memory-grid">${memoryDeck.map((c,i)=>`<button class="memory-card ${c.flipped?'flipped':''} ${c.matched?'matched':''}" data-memory="${i}">${c.flipped||c.matched?esc(c.label):'?'}</button>`).join('')}</div><div class="game-progress">${memoryDeck.filter(c=>c.matched).length/2} de ${memoryPairs.length} pares encontrados</div>`;}
-function flipMemory(i:number){const c=memoryDeck[i];if(c.flipped||c.matched||memoryOpen.length>=2)return;c.flipped=true;memoryOpen.push(i);if(memoryOpen.length===2){const [a,b]=memoryOpen.map(x=>memoryDeck[x]);if(a.pair===b.pair){a.matched=b.matched=true;memoryOpen=[];}else{window.setTimeout(()=>{a.flipped=b.flipped=false;memoryOpen=[];render();},750);}}render();}
+function flipMemory(i:number){const c=memoryDeck[i];if(c.flipped||c.matched||memoryOpen.length>=2)return;c.flipped=true;memoryOpen.push(i);if(memoryOpen.length===2){const [a,b]=memoryOpen.map(x=>memoryDeck[x]);if(a.pair===b.pair){playPairCue(true);a.matched=b.matched=true;memoryOpen=[];}else{playPairCue(false);window.setTimeout(()=>{a.flipped=b.flipped=false;memoryOpen=[];render();},750);}}render();}
 function startMatch(){matchIndex=0;matchScore=0;matchSelected=null;screen='match';render();}
 function matchScreen(){const p=matchPairs[matchIndex];return `${header('JOGO 03 · ASSOCIAR','Pergunta e resposta',`Par ${matchIndex+1} de ${matchPairs.length}. Escolha a resposta correta.`)}
 <div class="game-question-card"><span class="eyebrow">PERGUNTA</span><h2>${esc(p[0])}</h2><div class="match-options">${shuffleCopy(matchPairs.map(x=>x[1])).slice(0,4).concat(p[1]).filter((x,i,a)=>a.indexOf(x)===i).sort(()=>Math.random()-.5).map((x,i)=>`<button class="answer" data-match="${esc(x)}">${esc(x)}</button>`).join('')}</div><div class="game-progress">Acertos: ${matchScore}</div></div>`;}
-function chooseMatch(value:string){if(value===matchPairs[matchIndex][1])matchScore++;matchIndex++;if(matchIndex>=matchPairs.length){progress.games++;progress.completed+=matchPairs.length;progress.correct+=matchScore;progress.best=Math.max(progress.best,matchScore);saveProgress();alert(`Você acertou ${matchScore} de ${matchPairs.length}!`);screen='games';}render();}
+function chooseMatch(value:string){const correct=value===matchPairs[matchIndex][1];playAnswerCue(correct,'match');if(correct)matchScore++;matchIndex++;if(matchIndex>=matchPairs.length){progress.games++;progress.completed+=matchPairs.length;progress.correct+=matchScore;progress.best=Math.max(progress.best,matchScore);saveProgress();alert(`Você acertou ${matchScore} de ${matchPairs.length}!`);screen='games';}render();}
 function startRelations(){relationSelected=[];screen='relations';render();}
 function relationsScreen(){const terms=shuffleCopy(relationPairs.map(x=>x[0]));const defs=shuffleCopy(relationPairs.map(x=>x[1]));return `${header('JOGO 04 · RELACIONAR COLUNAS','Conecte os conceitos','Selecione um termo e depois sua definição.')}
 <div class="relations-layout"><div><span class="eyebrow">TERMOS</span>${terms.map((x,i)=>`<button class="relation-item ${relationSelected[0]===x?'chosen':''}" data-term="${esc(x)}">${esc(x)}</button>`).join('')}</div><div><span class="eyebrow">DEFINIÇÕES</span>${defs.map((x,i)=>`<button class="relation-item" data-definition="${esc(x)}">${esc(x)}</button>`).join('')}</div></div><div class="game-progress">Conecte cada par. A validação aparece ao selecionar os dois lados.</div>`;}
@@ -120,22 +124,23 @@ function progressScreen(){const pct=progress.completed?Math.round(progress.corre
 function settings(){return `${header('PREFERÊNCIAS','Configurações','Informações e opções do aplicativo.')}<div class="settings-card"><h2>EducaMov 6</h2><p>Movimento e Aprendizagem · Educação Física · 6º ano do Ensino Fundamental.</p><p>O conteúdo, as perguntas e o progresso funcionam localmente. Depois que o aplicativo é instalado, as áreas textuais e os jogos podem ser usados sem conta.</p><a href="/credits.txt" target="_blank" rel="noreferrer">Créditos e fontes de imagem</a><p class="small-muted">Versão inicial de desenvolvimento · 0.1.0</p></div>`;}
 function render(){const body=({home,study,chapter,review,games,difficulty,quiz:quizScreen,results,truefalse:tfScreen,memory:memoryScreen,match:matchScreen,relations:relationsScreen,wordsearch:wordScreen,crossword:crosswordScreen,progress:progressScreen,settings} as any)[screen]();
 root.innerHTML=`<div class="app-shell"><aside class="sidebar"><button class="brand" data-screen="home"><img src="/brand/pwa-icon-192.png" alt=""/><span><b>EducaMov <i>6</i></b><small>MOVIMENTO E APRENDIZAGEM</small></span></button><div class="nav-label">APRENDER</div>${navItem('study','Estudar matéria','▤')}${navItem('review','Revisão geral','✧')}${navItem('games','Jogos educativos','◈')}<div class="nav-label">ACOMPANHAR</div>${navItem('progress','Meu progresso','▥')}${navItem('settings','Configurações','⚙')}<div class="sidebar-note">EDUCAÇÃO FÍSICA<br/><b>6º ANO · RECUPERAÇÃO</b></div></aside><main class="main-area"><header class="mobile-top"><button data-screen="home"><img src="/brand/pwa-icon-192.png" alt=""/> EducaMov 6</button><span>EDUCAÇÃO FÍSICA</span></header><div class="content-area ${screen==='chapter'?'reading-area':''}">${body}</div></main><nav class="mobile-nav">${navItem('home','Início','⌂')}${navItem('study','Estudar','▤')}${navItem('games','Jogos','◈')}${navItem('progress','Progresso','▥')}</nav></div>`;
-bindEvents(); if(screen==='quiz')updateQuizStatus();}
+bindEvents(); setAudioScene(screen); if(screen==='quiz')updateQuizStatus();}
 function updateQuizStatus(){const el=document.querySelector('#timer');if(el&&quiz)el.textContent=String(quiz.time);}
 function shuffle<T>(a:T[]){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
 function shuffleCopy<T>(a:T[]){return shuffle([...a]);}
 function bindEvents(){
 root.querySelectorAll<HTMLElement>('[data-screen]').forEach(el=>el.addEventListener('click',()=>go(el.dataset.screen as Screen)));
-root.querySelectorAll<HTMLElement>('[data-chapter]').forEach(el=>el.addEventListener('click',()=>{selectedChapter=Number(el.dataset.chapter);go('chapter');}));
+root.querySelectorAll<HTMLElement>('[data-chapter]').forEach(el=>el.addEventListener('click',()=>{selectedChapter=Number(el.dataset.chapter);selectedSection=0;go('chapter');}));
+root.querySelectorAll<HTMLElement>('[data-section]').forEach(el=>el.addEventListener('click',()=>{selectedSection=Number(el.dataset.section);render();}));
 root.querySelectorAll<HTMLElement>('[data-level]').forEach(el=>el.addEventListener('click',()=>{selectedLevel=el.dataset.level as Level;go('difficulty');}));
 root.querySelectorAll<HTMLElement>('[data-game]').forEach(el=>el.addEventListener('click',()=>startGame(el.dataset.game!)));
 root.querySelectorAll<HTMLElement>('[data-answer]').forEach(el=>el.addEventListener('click',()=>answer(Number(el.dataset.answer))));
-root.querySelectorAll<HTMLElement>('[data-tf]').forEach(el=>el.addEventListener('click',()=>{tfSelected=el.dataset.tf==='true';render();}));
+root.querySelectorAll<HTMLElement>('[data-tf]').forEach(el=>el.addEventListener('click',()=>{tfSelected=el.dataset.tf==='true';playAnswerCue(tfSelected===trueFalseItems[tfIndex].answer,'truefalse');render();}));
 root.querySelectorAll<HTMLElement>('[data-memory]').forEach(el=>el.addEventListener('click',()=>flipMemory(Number(el.dataset.memory))));
 root.querySelectorAll<HTMLElement>('[data-match]').forEach(el=>el.addEventListener('click',()=>chooseMatch(el.dataset.match!)));
 root.querySelectorAll<HTMLElement>('[data-term]').forEach(el=>el.addEventListener('click',()=>{relationSelected[0]=el.dataset.term!;render();}));
-root.querySelectorAll<HTMLElement>('[data-definition]').forEach(el=>el.addEventListener('click',()=>{const term=relationSelected[0],def=el.dataset.definition!;if(!term){alert('Primeiro selecione um termo.');return;}const found=relationPairs.some(p=>p[0]===term&&p[1]===def);alert(found?'Par correto!':'Esse par não corresponde. Tente novamente.');if(found)relationSelected=[];}));
-root.querySelectorAll<HTMLElement>('[data-word]').forEach(el=>el.addEventListener('click',()=>{const w=el.dataset.word!;if(!wordSelection.includes(w))wordSelection.push(w);render();}));
+root.querySelectorAll<HTMLElement>('[data-definition]').forEach(el=>el.addEventListener('click',()=>{const term=relationSelected[0],def=el.dataset.definition!;if(!term){alert('Primeiro selecione um termo.');return;}const found=relationPairs.some(p=>p[0]===term&&p[1]===def);playAnswerCue(found,'relations');alert(found?'Par correto!':'Esse par não corresponde. Tente novamente.');if(found)relationSelected=[];}));
+root.querySelectorAll<HTMLElement>('[data-word]').forEach(el=>el.addEventListener('click',()=>{const w=el.dataset.word!;if(!wordSelection.includes(w)){wordSelection.push(w);playAnswerCue(true,'wordsearch');}render();}));
 root.querySelectorAll<HTMLElement>('[data-action]').forEach(el=>el.addEventListener('click',()=>action(el.dataset.action!)));
 }
 function startGame(id:string){if(id==='truefalse')startTF();else if(id==='memory')startMemory();else if(id==='match')startMatch();else if(id==='relations')startRelations();else if(id==='wordsearch')startWord();else if(id==='crossword')startCross();}
@@ -144,8 +149,10 @@ case 'back':go(screen==='chapter'?'study':screen==='quiz'?'difficulty':screen===
 case 'quick-quiz':selectedLevel='normal';go('difficulty');break;
 case 'start-quiz':{const v=(document.querySelector('#quiz-chapter') as HTMLSelectElement)?.value||'all';startQuiz(v==='all'?null:Number(v));break;}
 case 'chapter-quiz':startQuiz(chapters[selectedChapter].number);break;
-case 'chapter-prev':selectedChapter=Math.max(0,selectedChapter-1);render();break;
-case 'chapter-next':selectedChapter=Math.min(5,selectedChapter+1);render();break;
+case 'chapter-prev':selectedChapter=Math.max(0,selectedChapter-1);selectedSection=0;render();break;
+case 'chapter-next':selectedChapter=Math.min(5,selectedChapter+1);selectedSection=0;render();break;
+case 'chapter-topic-prev':selectedSection=Math.max(0,selectedSection-1);render();break;
+case 'chapter-topic-next':if(selectedSection>=chapters[selectedChapter].sections.length+1){go('study');}else{selectedSection++;render();}break;
 case 'hint':if(quiz&&quiz.hintLeft>0&&!quiz.answered){quiz.hintLeft--;quiz.hintShown=true;render();}break;
 case 'skip':if(quiz&&!quiz.answered){stopTimer();quiz.log.push({q:currentQuestion()!.id,ok:false});quiz.lives--;if(quiz.lives<=0){quiz.answered=true;render();}else nextQuestion();}break;
 case 'next-question':nextQuestion();break;
